@@ -9,6 +9,7 @@ local Combat=require(script.Parent.CombatService)
 local Enemies=require(script.Parent.EnemyService)
 local Movement=require(script.Parent.MovementService)
 local Cue=game.ReplicatedStorage.Remotes.WorldCue
+local LastLamp=require(script.Parent.LastLamp)
 local Service={}
 type Session={credits:number,reprieve:boolean,insurance:boolean,saved:boolean,ready:boolean,alive:boolean,carrying:Player?,tag:BasePart?,expiry:number,reviving:boolean}
 local sessions: {[Player]:Session}={}
@@ -26,6 +27,21 @@ local chestTier=2
 local chestRolled=false
 local chestClaimed=false
 local generation=0
+local rescues=0
+local awaitingReturn: {[Player]: boolean}={}
+local function updateObjective()
+ local objective=LastLamp.objective(state,relayActive,relayDone,gateOpen,Enemies.count(true))
+ if workspace:GetAttribute("Objective")~=objective then workspace:SetAttribute("Objective",objective) end
+end
+
+local function setLamp(returned: boolean)
+ local lamp=world:FindFirstChild("ReturnLamp",true)
+ if not lamp or not lamp:IsA("BasePart") then return end
+ lamp.Color=if returned then Color3.fromRGB(94,221,202) else Color3.fromRGB(244,171,78)
+ local light=lamp:FindFirstChildOfClass("PointLight")
+ if light then light.Color=lamp.Color end
+end
+
 local nightNumber=1
 local nextSpawn=0
 local resetPending=false
@@ -41,6 +57,7 @@ local function phase(name: string,seconds: number)
  state=name; deadline=workspace:GetServerTimeNow()+seconds
  workspace:SetAttribute("RunState",name); workspace:SetAttribute("PhaseDeadline",deadline)
  workspace:SetAttribute("Night",nightNumber)
+ updateObjective()
  Enemies.setNight(name=="Breaknight")
  Cue:FireAllClients("Phase",name)
 end
@@ -51,7 +68,11 @@ local function respawn(player: Player)
   local ok=pcall(function() player:LoadCharacterAsync() end)
   if sessions[player]~=s then return end
   s.reviving=false
-  if not ok then s.ready=true; s.alive=false; tell(player,"Return failed. The next run will retry.") end
+  if not ok then
+   s.ready=true
+   s.alive=false
+   tell(player,"Return failed. The next run will retry.")
+  end
  end)
 end
 local function spend(player: Player,amount: number): boolean
@@ -66,16 +87,25 @@ local function openGate()
  prompts.Gate.Enabled=false
  for _,position in {Vector3.new(-26,4,-90),Vector3.new(25,4,-118),Vector3.new(0,4,-115)} do Enemies.spawn(position,true) end
  if state=="Day" then deadline=math.min(deadline,workspace:GetServerTimeNow()+25); workspace:SetAttribute("PhaseDeadline",deadline) end
- Cue:FireAllClients("Notice","INTAKE OPEN. Something heard the gate.")
+ updateObjective()
+ Cue:FireAllClients("Notice","IVO  /  That was the quiet gate. Watch the intake.")
 end
 local function endRun(success: boolean)
  if resetPending then return end
  resetPending=true; Enemies.clear()
+ for _,prompt in prompts do prompt.Enabled=false end
+ if success then
+  local missing=0
+  for _ in awaitingReturn do missing+=1 end
+  setLamp(missing==0)
+  workspace:SetAttribute("SignOff",LastLamp.signOff(missing,rescues,#Players:GetPlayers()))
+ end
  phase(success and "Complete" or "Reset",Config.ResetSeconds)
- Cue:FireAllClients("Notice",success and "RECORD RECOVERED // The signal knew you were coming." or "SIGNAL LOST // A new attempt is forming.")
+ if not success then Cue:FireAllClients("Notice","SIGNAL LOST // A new attempt is forming.") end
 end
 local function clearEcho(owner: Player)
  local s=sessions[owner]
+ owner:SetAttribute("EchoDeadline",nil)
  if s and s.tag then s.tag:Destroy(); s.tag=nil end
  for carrier,cs in sessions do if cs.carrying==owner then cs.carrying=nil; publish(carrier,cs) end end
 end
@@ -89,25 +119,29 @@ makeTag=function(owner: Player,position: Vector3)
  s.tag=p
  local prompt=Interactions.bind(p,owner.Name.." / ECHO TAG","Recover",0.5,function(carrier)
   local cs=sessions[carrier]
-  if not cs or carrier==owner or cs.carrying or s.alive or s.reviving or s.tag~=p or os.clock()>s.expiry then return end
+  if resetPending or not cs or not cs.alive or carrier==owner or cs.carrying or s.alive or s.reviving or s.tag~=p or os.clock()>s.expiry then return end
   cs.carrying=owner; s.tag=nil; p:Destroy(); publish(carrier,cs)
-  tell(carrier,"Echo recovered. Reach the western reboot relay.")
+  tell(carrier,"MARA  /  I have their signal. Get to the western Echo relay.")
  end)
 end
 local function resetRun()
  generation+=1; resetPending=false; nightNumber=1
+ table.clear(awaitingReturn)
+ rescues=0
+ setLamp(false)
+ workspace:SetAttribute("SignOff",nil)
+ workspace:SetAttribute("RunNumber",generation)
  relayRemaining=Config.RelaySeconds; relayActive=false; relayDone=false; gateOpen=false
  chestOwner=nil; chestTier=2; chestRolled=false; chestClaimed=false
  Enemies.clear()
  for p,cf in gateFrames do p.CFrame=cf; p.CanCollide=true end
  world:SetAttribute("AnnexOpen",false); world:SetAttribute("RelayDone",false)
- workspace:SetAttribute("Objective","Restore the manual relay")
  workspace:SetAttribute("RelayRemaining",relayRemaining)
  for _,prompt in prompts do prompt.Enabled=true end
  prompts.Chest.ActionText="Open / "..Config.ChestCost
  prompts.Gamble.ActionText="Risk cache"
  for p,s in sessions do
-  clearEcho(p); s.credits=0; s.reprieve=false; s.insurance=false; s.saved=false
+  clearEcho(p); s.expiry=0; s.credits=0; s.reprieve=false; s.insurance=false; s.saved=false
   s.carrying=nil; s.ready=false; s.alive=false; publish(p,s); respawn(p)
  end
  phase("Day",Config.DaySeconds); nextSpawn=os.clock()+18
@@ -129,7 +163,7 @@ function Service.start(region: Model)
  end
  local gate=world:FindFirstChild("AnnexGate") :: Model
  for _,p in gate:GetDescendants() do if p:IsA("BasePart") then gateFrames[p]=p.CFrame end end
- Enemies.start(function(player,wasGuard)
+ Enemies.start(function(player,_wasGuard)
   local s=sessions[player]; if not s or not s.alive then return end
   s.credits+=Config.KillReward
   if s.reprieve then local _,h=Guard.alive(player); if h then h.Health=math.min(h.MaxHealth,h.Health+8) end end
@@ -139,7 +173,7 @@ function Service.start(region: Model)
  prompts.Relay=Interactions.bind(nodes.Relay,"MANUAL RELAY","Restore signal",1,function(player)
   if relayDone or relayActive or resetPending then return end
   relayActive=true; prompts.Relay.Enabled=false
-  workspace:SetAttribute("Objective","Hold the relay perimeter")
+  updateObjective()
   Cue:FireAllClients("Notice","STAY NEAR THE RELAY // The signal draws Listeners.")
   Enemies.spawn(Vector3.new(-55,4,-20)); Enemies.spawn(Vector3.new(30,4,-30))
  end)
@@ -180,7 +214,8 @@ function Service.start(region: Model)
   local s=sessions[player]; local owner=s and s.carrying; local dead=owner and sessions[owner]
   if not s or not owner or not dead or dead.alive or dead.reviving or os.clock()>dead.expiry or resetPending then return end
   s.carrying=nil; publish(player,s); dead.reprieve=dead.saved; dead.saved=false
-  respawn(owner); Cue:FireAllClients("Notice",owner.Name.." returned from the signal.")
+  owner:SetAttribute("EchoDeadline",nil)
+  respawn(owner)
  end)
  prompts.Extract=Interactions.bind(nodes.Extract,"INTAKE BLACK BOX","Recover record",1,function(player)
   if not gateOpen or not relayDone or resetPending then return end
@@ -197,16 +232,25 @@ function Service.start(region: Model)
    local h=c:WaitForChild("Humanoid") :: Humanoid
    local root=c:WaitForChild("HumanoidRootPart") :: BasePart
    if player.Character~=c or sessions[player]~=s then return end
-   s.ready=true; s.alive=true; clearEcho(player)
+   s.ready=true; s.alive=true; s.expiry=0; clearEcho(player)
+   if awaitingReturn[player] and not resetPending then
+    awaitingReturn[player]=nil
+    rescues+=1
+    Cue:FireAllClients("Notice","MARA  /  "..player.Name..", you're back. Stay close.")
+   end
    Movement.teleport(player,Config.SurvivorSpawn)
    Combat.equip(player,"Carbine"); publish(player,s)
    local lifeGeneration=generation
    h.Died:Connect(function()
-    if sessions[player]~=s or player.Character~=c or lifeGeneration~=generation then return end
+    if sessions[player]~=s or player.Character~=c or lifeGeneration~=generation or resetPending then return end
+    awaitingReturn[player]=true
     s.alive=false; s.saved=s.insurance and s.reprieve; s.insurance=false; s.reprieve=false
     s.credits=math.floor(s.credits*0.5)
     if s.carrying then local owner=s.carrying; s.carrying=nil; makeTag(owner,root.Position) end
-    s.expiry=os.clock()+Config.EchoLifetime; makeTag(player,root.Position); publish(player,s)
+    player:SetAttribute("EchoDeadline",workspace:GetServerTimeNow()+Config.EchoLifetime)
+    s.expiry=os.clock()+Config.EchoLifetime
+    makeTag(player,root.Position)
+    publish(player,s)
     tell(player,"Your Echo remains. A teammate must retrieve it and reach the reboot relay.")
    end)
   end)
@@ -216,11 +260,11 @@ function Service.start(region: Model)
  Players.PlayerRemoving:Connect(function(player)
   local s=sessions[player]
   if s and s.carrying then local c=player.Character; makeTag(s.carrying,c and c:GetPivot().Position or nodes.Reboot.Position) end
-  clearEcho(player); sessions[player]=nil
+  clearEcho(player); sessions[player]=nil; awaitingReturn[player]=nil
   if chestOwner==player and not chestClaimed then chestOwner=nil; chestRolled=false; chestTier=2; prompts.Gamble.Enabled=true; prompts.Chest.ActionText="Open / "..Config.ChestCost end
  end)
+ workspace:SetAttribute("RunNumber",generation)
  phase("Day",Config.DaySeconds); nextSpawn=os.clock()+18
- workspace:SetAttribute("Objective","Restore the manual relay")
  workspace:SetAttribute("RelayRemaining",relayRemaining)
  for _,p in Players:GetPlayers() do added(p) end
  local accumulator=0
@@ -228,13 +272,14 @@ function Service.start(region: Model)
   accumulator+=dt; if accumulator<0.2 then return end
   local step=accumulator; accumulator=0; local now=os.clock()
   if resetPending then if workspace:GetServerTimeNow()>=deadline then resetRun() end; return end
-  local alive=0; local ready=0
+  local alive=0; local ready=0; local returning=false
   for p,s in sessions do
    if s.ready then ready+=1 end
+   if s.reviving then returning=true end
    if s.alive then alive+=1 end
    if not s.alive and s.expiry>0 and now>s.expiry then clearEcho(p); s.expiry=0 end
   end
-  if ready>0 and alive==0 then endRun(false); return end
+  if ready>0 and alive==0 and not returning then endRun(false); return end
   if relayActive and not relayDone then
    local present=false
    for p,s in sessions do local _,_,root=Guard.alive(p); if s.alive and root and (root.Position-nodes.Relay.Position).Magnitude<25 then present=true; break end end
@@ -242,10 +287,11 @@ function Service.start(region: Model)
    workspace:SetAttribute("RelayRemaining",math.ceil(relayRemaining))
    if relayRemaining<=0 then
     relayDone=true; world:SetAttribute("RelayDone",true)
-    workspace:SetAttribute("Objective","Open the intake gate • recover its black box during Breaknight")
-    for p,s in sessions do if s.alive then s.credits+=Config.RelayReward; publish(p,s); tell(p,"RELAY STABLE // +"..Config.RelayReward.." charge") end end
+    updateObjective()
+    for p,s in sessions do if s.alive then s.credits+=Config.RelayReward; publish(p,s); tell(p,"IVO  /  You got it humming. +"..Config.RelayReward.." charge") end end
    end
   end
+  if gateOpen then updateObjective() end -- Also handles guardians removed by the world.
   if alive>0 and now>=nextSpawn then
    nextSpawn=now+(state=="Breaknight" and Config.SpawnPeriod or Config.SpawnPeriod*1.6)
    local z=state=="Breaknight" and -35 or -25

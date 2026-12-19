@@ -13,6 +13,13 @@ open the intake gate, or save for Reprieve (55), Insurance (45), and a Fracture
 Cache (40). Clear the three intake guardians and recover the black box during
 Breaknight. Recovery or a team wipe starts a fresh run after 12 seconds.
 
+The Last Lamp adds a captioned dispatch from Ivo and Mara. The objective tracks
+remaining guards and the extraction window. Echo carriers and downed players
+see how long the tag has left. A successful extraction plays a short black-box
+transcript during the existing reset countdown. The shelter lamp changes from
+amber to teal when everyone is accounted for. Missing crew, a successful reboot,
+a clean team run and solo recovery have different closing lines.
+
 The eastern low service shortcut supports crouch/slide clearance testing.
 Arrival is a refuge; enemies pursue players beyond its perimeter.
 
@@ -35,7 +42,9 @@ grant no combat advantage, and do not gate extraction.
 | Reload | R | X / Square | RELOAD |
 | World interaction | Hold E | Hold Y / Triangle | Hold native prompt |
 
-Slide requires ground contact, speed, stamina and cooldown. An unavailable slide
+Slide requires ground contact, speed, stamina and cooldown. A grounded sprint
+press can wait up to 0.2 seconds for the server to observe enough momentum.
+Releasing sprint or stopping movement cancels a buffered slide. An unavailable slide
 preserves sprint instead of abruptly crouching. Slide ends standing when clear,
 or crouched under a ceiling. Jumping is disabled while crouched/sliding.
 Exhaustion requires recovery and a fresh sprint press. Crouch is toggled; use the
@@ -154,6 +163,11 @@ avatar scales and other rigs need validation before release.
 See [validation](docs/phase-1-validation.md) and [design/audit notes](docs/rebuild-notes.md).
 
 See [Relay Nine validation](docs/relay-nine-validation.md) and [creative direction](docs/creative-direction.md).
+
+Run the server simulations with the Luau CLI on PATH using
+`python3 tests/slide.py` and `python3 tests/last_lamp.py`. They cover input timing,
+relay progression, Echo outcomes and run resets with simulated engine services.
+Studio playtesting is still needed for physics, replication and HUD readability.
 
 See [evidence feature checks](docs/evidence-validation.md) for automated results
 and the remaining Studio playtest.
