@@ -31,6 +31,8 @@ input=InputController.new(function(action,enabled)
   sprint=enabled and not exhausted
   sendIntent()
  elseif action=="CrouchSlide" and character and humanoid and humanoid.Health>0 then
+  -- Refresh direction before the contextual press, even between periodic updates.
+  sendIntent()
   intent:FireServer(character,"CrouchSlide")
  end
 end)

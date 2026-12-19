@@ -67,6 +67,41 @@ local function notify(text: string, duration: number?)
   noticeTween:Play()
  end)
 end
+-- The recording follows server time, including when a player joins mid-playback.
+local record=label("BlackBox",notice.Position,notice.Size,15)
+record.BackgroundColor3=Color3.fromRGB(13,26,31)
+record.BackgroundTransparency=0.18
+record.BorderSizePixel=0
+record.TextWrapped=true
+record.Size=UDim2.new(notice.Size.X.Scale,0,0,64)
+record.Visible=false
+local waveform: {Frame}={}
+for i=1,25 do
+ local bar=Instance.new("Frame")
+ bar.AnchorPoint=Vector2.new(0.5,0.5)
+ bar.Position=UDim2.new(0.5,(i-13)*5,0,0)
+ bar.BackgroundColor3=Color3.fromRGB(244,171,78)
+ bar.BorderSizePixel=0
+ bar.Parent=record
+ table.insert(waveform,bar)
+end
+
+local function showRecording(remaining: number)
+ local elapsed=math.max(0,Config.ResetSeconds-remaining)
+ if elapsed<4 then
+  record.Text="BLACK BOX  /  DISPATCH\nRoll call complete. Seal the lift."
+ elseif elapsed<8 then
+  record.Text="BLACK BOX  /  INSIDE THE LIFT\nWait. You skipped my name."
+ else
+  record.Text=workspace:GetAttribute("SignOff") or "Record recovered"
+ end
+ for i,bar in waveform do
+  bar.Visible=elapsed<8
+  bar.Size=UDim2.fromOffset(3,3+math.abs(math.sin(i*2+elapsed*5)*math.sin(i*0.4+elapsed))*14)
+ end
+end
+
+local shownBriefing: number?=nil
 local function sound(id: string,volume: number,pitch: number)
  local s=Instance.new("Sound"); s.SoundId=id; s.Volume=volume; s.PlaybackSpeed=pitch; s.Parent=SoundService; s:Play(); Debris:AddItem(s,3)
 end
@@ -156,7 +191,37 @@ end
   local echo=player:GetAttribute("CarryingEcho")
   health.Text=alive and string.format("%d HP%s%s",h.Health,player:GetAttribute("Reprieve") and "  · REPRIEVE" or "",player:GetAttribute("Insurance") and "  · INSURED" or "") or "ECHO LEFT BEHIND"
   objective.Text=echo and echo~="" and "Return "..echo.."'s Echo to the western relay" or workspace:GetAttribute("Objective") or ""
-  local remaining=math.max(0,math.ceil((workspace:GetAttribute("PhaseDeadline") or 0)-workspace:GetServerTimeNow()))
+  local phase=workspace:GetAttribute("RunState")
+  local now=workspace:GetServerTimeNow()
+  local seconds=math.max(0,(workspace:GetAttribute("PhaseDeadline") or 0)-now)
+  local remaining=math.ceil(seconds)
+  record.Visible=phase=="Complete"
+  notice.Visible=not record.Visible
+  if record.Visible then
+   showRecording(seconds)
+   objective.Text="Record recovered"
+  elseif phase=="Reset" then
+   objective.Text="Regroup at the shelter"
+  else
+   local run=workspace:GetAttribute("RunNumber")
+   if alive and run~=nil and run~=shownBriefing then
+    shownBriefing=run
+    if phase=="Day" and workspace:GetAttribute("RelayRemaining")==Config.RelaySeconds and notice.Text=="" then
+     notify("IVO  /  Power the relay. Get the record. Mara left a lamp on for you.",5)
+    end
+   end
+   local owner=if echo and echo~="" then Players:FindFirstChild(echo) else player
+   local expiry=owner and owner:GetAttribute("EchoDeadline")
+   if expiry then
+    local left=math.max(0,math.ceil(expiry-now))
+    if owner==player then
+     health.Text="ECHO  ·  "..left.."s"
+    else
+     objective.Text="Western Echo relay  ·  "..echo.."  ·  "..left.."s"
+     if left<=Config.RebootSeconds then objective.Text="Finish rebooting "..echo.."  ·  "..left.."s" end
+    end
+   end
+  end
   phaseLabel.Text=string.format(UIS.TouchEnabled and "%s / %02d:%02d" or "RELAY NINE  /  %s  /  %02d:%02d",string.upper(workspace:GetAttribute("RunState") or "DAY"),math.floor(remaining/60),remaining%60)
   if objective.Text=="Hold the relay perimeter" then objective.Text..=" · "..tostring(workspace:GetAttribute("RelayRemaining") or 0).."s" end
  end)

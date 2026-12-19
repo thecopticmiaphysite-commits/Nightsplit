@@ -4,6 +4,7 @@ return table.freeze({
  Acceleration = 42, Deceleration = 60,
  MaxStamina = 100, SprintDrain = 20, RegenRate = 18, RegenDelay = 1.1,
  ExhaustionRecovery = 25,
+ SlideInputWindow = 0.2,
  SlideCost = 12, SlideMinSpeed = 18, SlideBoost = 4, SlideMaxSpeed = 32,
  SlideDeceleration = 19, SlideEndSpeed = 10, SlideDuration = 0.85,
  SlideCooldown = 0.5, SlideAccelerationLimit = 120,

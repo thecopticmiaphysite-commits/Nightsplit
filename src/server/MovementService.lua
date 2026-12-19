@@ -118,6 +118,7 @@ local function handleIntent(player, character, action, value)
   if typeof(value) ~= "table" or typeof(value.sprint) ~= "boolean" or typeof(value.moving) ~= "boolean" then return end
   s.lastIntent, s.sprint, s.moving = now, value.sprint, value.moving
   if s.exhausted then s.sprint=false end
+  if not s.sprint or not s.moving then s.slideRequestedUntil=nil end
  elseif action == "CrouchSlide" then
   if now - (s.lastContext or -math.huge) < 0.12 then return end
   s.lastContext = now
@@ -127,26 +128,40 @@ local function handleIntent(player, character, action, value)
    if not s.blocked then transition(s,"Walk") else publish(s) end
    return
   end
-  local velocity = Math.flat(s.root.AssemblyLinearVelocity)
-  local speed = velocity.Magnitude
-  if s.state == "Sprint" then
-   -- Failed slide requests preserve sprint rather than unexpectedly crouching.
-   if speed < Config.SlideMinSpeed or speed > Config.SlideMaxSpeed+8
-    or not s.body:ground() or s.stamina < Config.SlideCost
-    or now-s.lastSlideEnd < Config.SlideCooldown then return end
-   s.stamina -= Config.SlideCost
-   s.lastUse, s.slideStart = now, now
-   s.slideDirection = velocity.Unit
-   s.upright.CFrame = CFrame.lookAt(Vector3.zero,s.slideDirection)
-   s.slideSpeed = math.min(speed+Config.SlideBoost, Config.SlideMaxSpeed)
-   s.slide.PlaneVelocity = Vector2.new(s.slideDirection.X, s.slideDirection.Z)*s.slideSpeed
-   s.slide.MaxForce = s.root.AssemblyMass*Config.SlideAccelerationLimit
-   transition(s,"Slide")
-  elseif s.body:ground() and not s.humanoid.Sit then
+  if s.sprint and s.moving and not s.exhausted then
+   -- Shift and C can arrive together before Heartbeat enters Sprint.
+   -- Let replication catch up without ever falling back to a crouch.
+   if now-s.lastSlideEnd >= Config.SlideCooldown and s.stamina >= Config.SlideCost
+    and s.body:ground() then
+    s.slideRequestedUntil = now + Config.SlideInputWindow
+   end
+  elseif s.state ~= "Sprint" and s.body:ground() and not s.humanoid.Sit then
    s.sprint=false
    transition(s,"Crouch")
   end
  end
+end
+
+local function tryRequestedSlide(s, now, velocity, ground)
+ local expires = s.slideRequestedUntil
+ if not expires then return end
+ local speed = velocity.Magnitude
+ if now > expires or not ground or not s.sprint or not s.moving or s.exhausted
+  or s.stamina < Config.SlideCost or speed > Config.SlideMaxSpeed+8 then
+  s.slideRequestedUntil = nil
+  return
+ end
+ if s.state ~= "Sprint" or speed < Config.SlideMinSpeed then return end
+
+ s.slideRequestedUntil = nil
+ s.stamina -= Config.SlideCost
+ s.lastUse, s.slideStart = now, now
+ s.slideDirection = velocity.Unit
+ s.upright.CFrame = CFrame.lookAt(Vector3.zero,s.slideDirection)
+ s.slideSpeed = math.min(speed+Config.SlideBoost, Config.SlideMaxSpeed)
+ s.slide.PlaneVelocity = Vector2.new(s.slideDirection.X, s.slideDirection.Z)*s.slideSpeed
+ s.slide.MaxForce = s.root.AssemblyMass*Config.SlideAccelerationLimit
+ transition(s,"Slide")
 end
 
 -- Trusted server systems use this for teleports so the movement guard resets safely.
@@ -176,6 +191,7 @@ function Service.start()
    local teleport=s.character:GetAttribute("MovementTeleport")
    if typeof(teleport)=="CFrame" then
     s.character:SetAttribute("MovementTeleport",nil)
+    s.slideRequestedUntil=nil
     if s.state=="Slide" then finishSlide(s) end
     s.root.CFrame=teleport
     s.root.AssemblyLinearVelocity=Vector3.zero
@@ -207,6 +223,7 @@ function Service.start()
     local nextState=sprint and "Sprint" or "Walk"
     if s.state~=nextState then transition(s,nextState) end
    end
+   tryRequestedSlide(s,now,velocity,ground)
    if s.state=="Sprint" then
     s.stamina=math.max(0,s.stamina-Config.SprintDrain*dt)
     s.lastUse=now

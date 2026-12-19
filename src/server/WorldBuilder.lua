@@ -1,6 +1,6 @@
 --!strict
 -- Deterministic original geometry. Edit-time preview and live server use the same source.
-local Builder={Revision=2}
+local Builder={Revision=3}
 local METAL=Color3.fromRGB(46,62,68)
 local DARK=Color3.fromRGB(24,36,40)
 local STONE=Color3.fromRGB(64,76,77)
@@ -92,6 +92,22 @@ function Builder.build(): Model
  local sign=part(shelter,"Sign",Vector3.new(20,3,0.3),CFrame.new(0,9,54)*CFrame.Angles(0,math.pi,0),DARK)
  text(sign,"R E L A Y   N I N E",TEAL,42)
  lamp(shelter,Vector3.new(-10,10,60),TEAL); lamp(shelter,Vector3.new(10,10,60),TEAL)
+ -- Mara's return lamp hangs below the sign, visible from both sides.
+ local hook=part(shelter,"Hook",Vector3.new(0.12,1.1,0.12),CFrame.new(0,7,54),DARK,Enum.Material.Metal)
+ hook.CanCollide=false
+ local lens=part(shelter,"ReturnLamp",Vector3.new(0.9,1.1,0.9),CFrame.new(0,6,54),AMBER,Enum.Material.Neon)
+ lens.CanCollide=false
+ lens.CanQuery=false
+ local glow=Instance.new("PointLight")
+ glow.Color=AMBER
+ glow.Range=17
+ glow.Brightness=2
+ glow.Parent=lens
+ for _,y in {5.4,6.6} do
+  local cap=part(shelter,"LampCap",Vector3.new(1.2,0.16,1.2),CFrame.new(0,y,54),DARK,Enum.Material.Metal)
+  cap.CanCollide=false
+  cap.CanQuery=false
+ end
  local spawn=Instance.new("SpawnLocation")
  spawn.Name="Arrival"; spawn.Size=Vector3.new(8,0.2,8); spawn.CFrame=CFrame.new(0,0.15,64)
  spawn.Transparency=1; spawn.Anchored=true; spawn.CanCollide=false; spawn.Neutral=true; spawn.Duration=0; spawn.Parent=shelter
