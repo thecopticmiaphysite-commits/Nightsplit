@@ -85,7 +85,41 @@ local cueConnection=Cue.OnClientEvent:Connect(function(kind: string,a: any,b: an
  end
 end)
 
+-- Paired runway lights sweep south from the intake. Recollect on stream-in.
+local routeMarks: {[BasePart]: Color3}={}
+local tags=game:GetService("CollectionService")
+local function trackMark(item: Instance)
+ if item:IsA("BasePart") then routeMarks[item]=item.Color end
+end
+local addedMark=tags:GetInstanceAddedSignal("NightsplitRouteMark"):Connect(trackMark)
+local removedMark=tags:GetInstanceRemovedSignal("NightsplitRouteMark"):Connect(function(item)
+ if item:IsA("BasePart") then
+  if routeMarks[item] then item.Color=routeMarks[item] end
+  routeMarks[item]=nil
+ end
+end)
+for _,item in tags:GetTagged("NightsplitRouteMark") do trackMark(item) end
+local lastUpdate=0
+local guiding=false
+local routeTick=game:GetService("RunService").Heartbeat:Connect(function()
+ local active=workspace:GetAttribute("RecordCarrier")~=nil
+ if not active and not guiding then return end
+ local now=workspace:GetServerTimeNow()
+ if active and now-lastUpdate<0.075 then return end
+ lastUpdate=now
+ guiding=active
+ for mark,original in routeMarks do
+  local offset=(now*48-mark.Position.Z)%60
+  local intensity=if active then math.max(0,1-offset/28) else 0
+  mark.Color=original:Lerp(Color3.fromRGB(158,255,245),intensity)
+ end
+end)
+
 script.Destroying:Connect(function()
+ routeTick:Disconnect()
+ addedMark:Disconnect()
+ removedMark:Disconnect()
+ for mark,original in routeMarks do mark.Color=original end
  changed:Disconnect(); cueConnection:Disconnect()
  if currentTween then currentTween:Cancel() end
  ambient:Destroy(); atmosphere:Destroy(); bloom:Destroy(); grade:Destroy(); rays:Destroy()

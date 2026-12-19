@@ -105,6 +105,33 @@ local function decorateArchive(m: Model,base: BasePart,color: Color3)
 	ring(m,c,1.55,0.10,color,6.8)
 end
 
+-- The same marked case sits on the carrier's back or at the recovery point.
+function StationVisuals.recorder(parent: Instance,cf: CFrame,mount: BasePart?): BasePart
+ local case=part(parent,"DroppedRecord",Vector3.new(1.55,1.1,0.64),cf,Color3.fromRGB(31,41,47))
+ case.CanQuery=false
+ case.Massless=true
+ local function attach(piece: BasePart,to: BasePart)
+  piece.Anchored=false
+  piece.CanQuery=false
+  piece.Massless=true
+  local weld=Instance.new("WeldConstraint")
+  weld.Part0=to
+  weld.Part1=piece
+  weld.Parent=piece
+ end
+ if mount then
+  case.Name="CarriedRecord"
+  attach(case,mount)
+ end
+ for _,x in {-0.54,0.54} do
+  local strap=part(case,"Strap",Vector3.new(0.14,1.14,0.68),cf*CFrame.new(x,0,0),Color3.fromRGB(210,125,41))
+  attach(strap,case)
+ end
+ local light=glow(case,"Locator",Vector3.new(1.6,0.13,0.71),cf*CFrame.new(0,0.12,0),Color3.fromRGB(255,186,72))
+ attach(light,case)
+ return case
+end
+
 function StationVisuals.upgrade(world: Model)
 	for name,style in Visual.Stations do
 		local m=stationModel(world,name)

@@ -39,10 +39,15 @@ function Service.equip(player: Player,id: string)
   tool.Parent=backpack or c; h:EquipTool(tool)
  end
 end
-function Service.refill(player: Player)
- local s=states[player]; if not s then return end
- s.reserve=math.min(Config.Weapons[s.id].Reserve,s.reserve+Config.Weapons[s.id].Magazine*3)
+function Service.refill(player: Player): number
+ local s=states[player]
+ if not s or s.character~=player.Character then return 0 end
+ local weapon=Config.Weapons[s.id]
+ local amount=math.min(weapon.Reserve-s.reserve,weapon.Magazine*3)
+ if amount<=0 then return 0 end
+ s.reserve+=amount
  sync(player,s)
+ return amount
 end
 function Service.inspect(player: Player): {[string]:any}
  local s=states[player]
