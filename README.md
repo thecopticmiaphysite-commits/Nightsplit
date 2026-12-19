@@ -11,7 +11,19 @@ with an ARC / 09 carbine. Restore the western manual relay and stay near it for
 18 seconds to earn 90 charge. Eliminate Listeners for more charge. Spend 80 to
 open the intake gate, or save for Reprieve (55), Insurance (45), and a Fracture
 Cache (40). Clear the three intake guardians and recover the black box during
-Breaknight. Recovery or a team wipe starts a fresh run after 12 seconds.
+Breaknight. Carry the black box back along the pulsing runway lights. At the
+amber shelter uplink, hold interact for two seconds to transmit. Only the carrier
+can finish. You can finish in daylight once the box is out. Transmission or a
+team wipe starts a fresh run after 12 seconds.
+
+If the carrier dies or disconnects, recover the dropped case within 25 seconds.
+After that, retrieve a backup at the intake during Breaknight. The Echo Tag and
+the black box can be carried together. The compass prioritizes the Echo relay
+while you carry a teammate's tag.
+
+Free ammo lockers at the shelter and inside the intake restore up to three
+magazines of reserve ammo. Both share a 30-second cooldown per player. Using a
+locker with full reserves leaves it available.
 
 The Last Lamp adds a captioned dispatch from Ivo and Mara. The objective tracks
 remaining guards and the extraction window. Echo carriers and downed players

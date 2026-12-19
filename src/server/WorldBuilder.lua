@@ -1,6 +1,6 @@
 --!strict
 -- Deterministic original geometry. Edit-time preview and live server use the same source.
-local Builder={Revision=3}
+local Builder={Revision=4}
 local METAL=Color3.fromRGB(46,62,68)
 local DARK=Color3.fromRGB(24,36,40)
 local STONE=Color3.fromRGB(64,76,77)
@@ -73,9 +73,14 @@ function Builder.build(): Model
  local ground=model(world,"Courtyard")
  part(ground,"Foundation",Vector3.new(150,2,230),CFrame.new(0,-1,-30),STONE)
  part(ground,"MainRoute",Vector3.new(18,0.12,185),CFrame.new(0,0.06,-20),DARK,Enum.Material.Asphalt)
- for z=-110,65,12 do
-  part(ground,"RouteMark",Vector3.new(0.3,0.03,4),CFrame.new(-8,0.14,z),AMBER,Enum.Material.Neon).CanCollide=false
-  part(ground,"RouteMark",Vector3.new(0.3,0.03,4),CFrame.new(8,0.14,z),AMBER,Enum.Material.Neon).CanCollide=false
+ for z=-122,65,12 do
+  for _,x in {-8,8} do
+   local mark=part(ground,"RouteMark",Vector3.new(0.3,0.03,4),CFrame.new(x,0.14,z),AMBER,Enum.Material.Neon)
+   mark.CanCollide=false
+   mark.CanQuery=false
+   mark.CanTouch=false
+   mark:AddTag("NightsplitRouteMark")
+  end
  end
  local perimeter=model(world,"RetainingWalls")
  for _,x in {-76,76} do
@@ -111,6 +116,12 @@ function Builder.build(): Model
  local spawn=Instance.new("SpawnLocation")
  spawn.Name="Arrival"; spawn.Size=Vector3.new(8,0.2,8); spawn.CFrame=CFrame.new(0,0.15,64)
  spawn.Transparency=1; spawn.Anchored=true; spawn.CanCollide=false; spawn.Neutral=true; spawn.Duration=0; spawn.Parent=shelter
+ -- The uplink faces the approaching squad. Keep the middle clear for sprinting.
+ local uplink=node(world,"Uplink",Vector3.new(-9,0,58),"UPLINK\nTRANSMIT",AMBER)
+ local panel=(uplink.Parent :: Model):FindFirstChild("Display") :: BasePart
+ panel.CFrame=CFrame.new(-9,2.5,56.68)
+ node(world,"ShelterAmmo",Vector3.new(10,0,63),"SUPPLY\nAMMO",TEAL)
+ node(world,"IntakeAmmo",Vector3.new(-27,0,-89),"SUPPLY\nAMMO",TEAL)
  local tower=model(world,"ListeningArray")
  part(tower,"Plinth",Vector3.new(16,1.5,16),CFrame.new(-33,0.75,-19),METAL)
  for _,offset in {Vector3.new(-5,0,0),Vector3.new(5,0,0),Vector3.new(0,0,-5)} do
@@ -164,6 +175,33 @@ function Builder.build(): Model
  local whisper=part(clues,"ConduitInscription",Vector3.new(7,1.1,0.1),CFrame.new(32,2.2,-5.9)*CFrame.Angles(0,math.pi,0),METAL)
  whisper.CanCollide=false; whisper.CanQuery=false
  text(whisper,"RETURN BEFORE THE SIGNAL\nWE DID.",TEAL,18); whisper:SetAttribute("ClueId","RN-03")
+ -- A cold treeline breaks up the silhouette above the retaining walls.
+ -- Scenery stays outside the routes, collision checks and weapon rays.
+ local ridge=model(world,"NorthRidge")
+ local rng=Random.new(913)
+ local function scenery(name: string,size: Vector3,cf: CFrame,color: Color3,material: Enum.Material)
+  local piece=part(ridge,name,size,cf,color,material)
+  piece.CanCollide=false
+  piece.CanQuery=false
+  piece.CanTouch=false
+ end
+ for i=1,48 do
+  local x=rng:NextNumber(-113,113)
+  local z=rng:NextNumber(-196,-154)
+  if i%3~=0 then
+   x=(if i%3==1 then -1 else 1)*rng:NextNumber(82,103)
+   z=rng:NextNumber(-143,80)
+  end
+  local height=rng:NextNumber(34,65)
+  local base=CFrame.new(x,0,z)*CFrame.Angles(0,rng:NextNumber(0,math.pi),0)
+  scenery("PineTrunk",Vector3.new(1.4,height,1.4),base*CFrame.new(0,height/2,0),DARK,Enum.Material.Wood)
+  for tier=1,3 do
+   local width=height*(0.32-0.055*tier)
+   local center=base*CFrame.new(0,height*(0.46+tier*0.16),0)
+   local foliage=Color3.fromRGB(18+tier*4,46+tier*6,43+tier*5)
+   scenery("PineCrown",Vector3.new(width,width,width),center*CFrame.Angles(0.785,0,0.615),foliage,Enum.Material.Grass)
+  end
+ end
  local horizon=model(world,"DistantInfrastructure")
  for i=1,7 do
   local x=-200+i*52

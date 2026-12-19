@@ -13,6 +13,8 @@ return table.freeze({
  InsuranceCost = 45,
  ChestCost = 40,
  RebootSeconds = 5,
+ SupplyCooldown = 30,
+ RecordRecallSeconds = 25,
  EchoLifetime = 90,
  MaxEnemies = 10,
  SpawnPeriod = 8,

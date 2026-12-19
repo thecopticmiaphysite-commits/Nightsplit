@@ -101,6 +101,17 @@ local function showRecording(remaining: number)
  end
 end
 
+-- Use camera-relative compass bearings so players can turn toward offscreen goals.
+local bearings={"↑","↗","→","↘","↓","↙","←","↖"}
+local function guide(camera: Camera,root: BasePart,target: Vector3)
+ local delta=target-root.Position
+ if delta.Magnitude<10 then return end
+ local look=camera.CFrame.LookVector
+ local angle=math.atan2(delta.X,-delta.Z)-math.atan2(look.X,-look.Z)
+ local index=math.round(angle/(math.pi/4))%8+1
+ objective.Text=bearings[index].."  "..objective.Text.."  ·  "..math.round(delta.Magnitude).." studs"
+end
+
 local shownBriefing: number?=nil
 local function sound(id: string,volume: number,pitch: number)
  local s=Instance.new("Sound"); s.SoundId=id; s.Volume=volume; s.PlaybackSpeed=pitch; s.Parent=SoundService; s:Play(); Debris:AddItem(s,3)
@@ -188,6 +199,12 @@ end
   weapon.Text=def and def.Name or ""
   ammo.Text=player:GetAttribute("Reloading") and "RELOADING" or string.format("%02d / %d",player:GetAttribute("Ammo") or 0,player:GetAttribute("ReserveAmmo") or 0)
   credits.Text=tostring(player:GetAttribute("Credits") or 0).." CHARGE"
+  if player:GetAttribute("ReserveAmmo")==0 and player:GetAttribute("Ammo")==0 then
+   weapon.Text="AMMO  /  SHELTER OR INTAKE"
+   ammo.TextColor3=Color3.fromRGB(255,184,88)
+  else
+   ammo.TextColor3=Color3.fromRGB(218,237,231)
+  end
   local echo=player:GetAttribute("CarryingEcho")
   health.Text=alive and string.format("%d HP%s%s",h.Health,player:GetAttribute("Reprieve") and "  · REPRIEVE" or "",player:GetAttribute("Insurance") and "  · INSURED" or "") or "ECHO LEFT BEHIND"
   objective.Text=echo and echo~="" and "Return "..echo.."'s Echo to the western relay" or workspace:GetAttribute("Objective") or ""
@@ -223,7 +240,23 @@ end
    end
   end
   phaseLabel.Text=string.format(UIS.TouchEnabled and "%s / %02d:%02d" or "RELAY NINE  /  %s  /  %02d:%02d",string.upper(workspace:GetAttribute("RunState") or "DAY"),math.floor(remaining/60),remaining%60)
-  if objective.Text=="Hold the relay perimeter" then objective.Text..=" · "..tostring(workspace:GetAttribute("RelayRemaining") or 0).."s" end
+  if objective.Text=="Hold the relay perimeter" then
+   objective.Text..=" · "..tostring(workspace:GetAttribute("RelayRemaining") or 0).."s"
+  end
+  if alive and camera and c and (phase=="Day" or phase=="Breaknight") then
+   local target=workspace:GetAttribute("RouteTarget")
+   local carrier=workspace:GetAttribute("RecordCarrier")
+   local recall=workspace:GetAttribute("RecordRecall")
+   if echo and echo~="" then
+    target=workspace:GetAttribute("EchoTarget")
+   elseif carrier and carrier~=player.Name then
+    objective.Text="Escort "..carrier.." to the shelter"
+   elseif recall then
+    objective.Text="Recover box  ·  "..math.max(0,math.ceil(recall-now)).."s until recall"
+   end
+   local root=c:FindFirstChild("HumanoidRootPart")
+   if root and root:IsA("BasePart") and typeof(target)=="Vector3" then guide(camera,root,target) end
+  end
  end)
  script.Destroying:Connect(function()
   noticeVersion+=1; if noticeTween then noticeTween:Cancel() end
